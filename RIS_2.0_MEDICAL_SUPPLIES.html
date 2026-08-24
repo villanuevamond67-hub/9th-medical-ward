@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Medical Supplies Usage &amp; Inventory</title>
+    <link rel="stylesheet" href="RIS_2.0_MEDICAL_SUPPLIES.css">
+<script src="config.js"></script>
+</head>
+<body>
+<div id="appShell" class="app-shell">
+    <header class="app-header">
+        <div class="brand-block">
+            <img src="RIS_2.0_HOSPITAL_LOGO.jpg" alt="Las Piñas General Hospital logo">
+            <div>
+                <div class="eyebrow">Las Piñas General Hospital and Satellite Trauma Center</div>
+                <h1>Medical Supplies Usage &amp; Inventory</h1>
+                <p>Shift-based patient supply monitoring and end-of-day reconciliation</p>
+            </div>
+        </div>
+        <div class="header-actions">
+            <button type="button" class="secondary-btn" onclick="openSupplyManager()">SUPPLY MANAGER</button>
+            <button type="button" class="secondary-btn" onclick="printShiftReport()">PRINT SHIFT REPORT</button>
+            <button id="mainMenuButton" type="button" class="secondary-btn" onclick="showSupplyMainMenu()">MAIN MENU</button>
+            <button id="reconciliationButton" type="button" class="primary-btn" onclick="showReconciliation()">END-OF-DAY RECONCILIATION</button>
+        </div>
+    </header>
+
+    <main>
+        <section id="dashboardView" class="view-panel">
+            <div class="section-heading dashboard-heading">
+                <div>
+                    <span class="section-kicker">Supply system main menu</span>
+                    <h2>Patient Supply Directory</h2>
+                    <p>Created by: Villabrosa,Richard Jr. M. Nurse 1 - 9th MW.</p>
+                </div>
+                <label class="date-control">
+                    Working date
+                    <input id="workingDate" type="date" onchange="handleDateChange()">
+                </label>
+            </div>
+
+            <div id="syncNotice" class="sync-notice" role="status" aria-live="polite"></div>
+
+            <div id="dashboardStats" class="stats-grid"></div>
+
+            <div class="toolbar">
+                <label class="grow-field">
+                    <span>Find patient</span>
+                    <input id="patientSearch" type="search" placeholder="Search patient name, hospital number, or room" oninput="renderPatientDirectory()">
+                </label>
+                <label>
+                    <span>Sort patients</span>
+                    <select id="patientSort" onchange="renderPatientDirectory()">
+                        <option value="ROOM">Room number</option>
+                        <option value="NAME">Patient name</option>
+                        <option value="HOSPITAL">Hospital number</option>
+                        <option value="USAGE">Highest usage</option>
+                    </select>
+                </label>
+                <button type="button" class="secondary-btn toolbar-button" onclick="refreshPatientsFromRis()">REFRESH PATIENTS</button>
+            </div>
+
+            <section class="patient-group used-group">
+                <div class="group-title-row">
+                    <div>
+                        <h3>Patients with supply entries</h3>
+                        <p>Patients already recorded for the selected date.</p>
+                    </div>
+                    <span id="usedPatientCount" class="count-pill">0</span>
+                </div>
+                <div id="usedPatientList" class="room-patient-groups"></div>
+            </section>
+
+            <section class="patient-group unused-group">
+                <div class="group-title-row">
+                    <div>
+                        <h3>Patients without supply entries</h3>
+                        <p>Patients available for a new AM, PM, or Night shift record.</p>
+                    </div>
+                    <span id="unusedPatientCount" class="count-pill">0</span>
+                </div>
+                <div id="unusedPatientList" class="room-patient-groups"></div>
+            </section>
+        </section>
+
+        <section id="patientEntryView" class="view-panel" hidden>
+            <div class="section-heading patient-entry-heading">
+                <div>
+                    <button type="button" class="text-button" onclick="showSupplyMainMenu()">← Back to patient directory</button>
+                    <span class="section-kicker">Patient supply usage</span>
+                    <h2 id="entryPatientName">Patient</h2>
+                    <p>Hospital No.: <strong id="entryHospitalNo">—</strong> · Room: <strong id="entryRoomNumber">—</strong> · Date: <strong id="entryDateLabel">—</strong></p>
+                </div>
+                <div id="patientDayTotal" class="patient-total-badge">Day total: 0</div>
+            </div>
+
+            <div class="shift-tabs" role="tablist" aria-label="Select work shift">
+                <button type="button" class="shift-tab" data-shift="AM" onclick="selectShift('AM')">AM SHIFT <span id="amShiftTotal">0</span></button>
+                <button type="button" class="shift-tab" data-shift="PM" onclick="selectShift('PM')">PM SHIFT <span id="pmShiftTotal">0</span></button>
+                <button type="button" class="shift-tab" data-shift="NIGHT" onclick="selectShift('NIGHT')">NIGHT SHIFT <span id="nightShiftTotal">0</span></button>
+            </div>
+
+            <div class="entry-card">
+                <div class="entry-card-header">
+                    <div>
+                        <h3 id="shiftEntryTitle">AM Shift Supply Entries</h3>
+                        <p>Enter the supplies actually used by this patient during this shift.</p>
+                    </div>
+                    <div class="entry-header-actions">
+                        <label class="package-quick-select">
+                            <span>Supply package</span>
+                            <select id="supplyPackageSelect" onchange="applySelectedSupplyPackage()">
+                                <option value="">SELECT PACKAGE</option>
+                            </select>
+                        </label>
+                        <button type="button" class="secondary-btn" onclick="addUsageRow()">+ ADD SUPPLY ROW</button>
+                    </div>
+                </div>
+
+                <div class="table-scroll">
+                    <table class="usage-table">
+                        <thead>
+                            <tr>
+                                <th>No.</th>
+                                <th>Item Name / Description</th>
+                                <th>Unit (UOM)</th>
+                                <th>Quantity Used</th>
+                                <th>Remarks</th>
+                                <th class="action-column">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="usageRows"></tbody>
+                        <tfoot>
+                            <tr>
+                                <td colspan="3">SHIFT TOTAL</td>
+                                <td id="currentShiftTotal">0</td>
+                                <td colspan="2"></td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+
+                <div class="form-actions">
+                    <span id="entrySaveStatus" class="save-status" role="status" aria-live="polite"></span>
+                    <button type="button" class="secondary-btn" onclick="showSupplyMainMenu()">CANCEL</button>
+                    <button type="button" class="primary-btn" onclick="saveCurrentShift()">SAVE SHIFT USAGE</button>
+                </div>
+            </div>
+
+            <section class="patient-summary-card">
+                <div class="entry-card-header">
+                    <div>
+                        <h3>Patient end-of-day item total</h3>
+                        <p>Automatic total from all three shifts for this patient.</p>
+                    </div>
+                </div>
+                <div class="table-scroll">
+                    <table class="compact-summary-table">
+                        <thead>
+                            <tr>
+                                <th>Item</th>
+                                <th>UOM</th>
+                                <th>AM</th>
+                                <th>PM</th>
+                                <th>Night</th>
+                                <th>Total</th>
+                            </tr>
+                        </thead>
+                        <tbody id="patientSummaryRows"></tbody>
+                    </table>
+                </div>
+            </section>
+        </section>
+
+        <section id="reconciliationView" class="view-panel" hidden>
+            <div class="section-heading reconciliation-heading">
+                <div>
+                    <button type="button" class="text-button" onclick="showSupplyMainMenu()">← Back to patient directory</button>
+                    <span class="section-kicker">End-of-day inventory reconciliation</span>
+                    <h2>Daily Medical Supply Total</h2>
+                    <p id="reconciliationDateLabel">Automatic consolidated use from every patient and shift.</p>
+                </div>
+                <div class="reconciliation-actions">
+                    <button type="button" class="secondary-btn" onclick="saveReconciliation(false)">SAVE RECONCILIATION</button>
+                    <button type="button" class="success-btn" onclick="finalizeReconciliation()">FINALIZE DAY</button>
+                    <button type="button" class="primary-btn" onclick="printReconciliation()">PRINT FORM</button>
+                </div>
+            </div>
+
+            <div id="reconciliationStatus" class="reconciliation-status"></div>
+
+            <div class="reconciliation-meta-grid">
+                <label>Office / Unit / Area<input id="reconOffice" type="text" value=""></label>
+                <label>Purpose<input id="reconPurpose" type="text" value="End-of-day inventory reconciliation"></label>
+            </div>
+
+            <div class="table-scroll reconciliation-scroll">
+                <table class="reconciliation-table">
+                    <colgroup>
+                        <col class="col-no"><col class="col-item"><col class="col-uom"><col class="col-stock">
+                        <col class="col-issued"><col class="col-used"><col class="col-expected"><col class="col-physical">
+                        <col class="col-variance"><col class="col-remarks">
+                    </colgroup>
+                    <thead>
+                        <tr>
+                            <th rowspan="2">No.</th>
+                            <th rowspan="2">Item Name / Description</th>
+                            <th rowspan="2">Unit<br>(UOM)</th>
+                            <th colspan="3">REQUISITION / DAILY USE</th>
+                            <th colspan="4">END-OF-DAY RECONCILIATION</th>
+                        </tr>
+                        <tr>
+                            <th>Stock /<br>Par Level</th>
+                            <th>Issued<br>Quantity</th>
+                            <th>Total<br>Used</th>
+                            <th>Expected<br>Balance</th>
+                            <th>Physical<br>Count</th>
+                            <th>Variance</th>
+                            <th>Remarks</th>
+                        </tr>
+                    </thead>
+                    <tbody id="reconciliationRows"></tbody>
+                    <tfoot id="reconciliationTotals"></tfoot>
+                </table>
+            </div>
+
+            <div class="signatory-editor-grid">
+                <fieldset>
+                    <legend>Requested by</legend>
+                    <label>Printed name<input id="requestedBy" type="text"></label>
+                    <label>Designation<input id="requestedDesignation" type="text"></label>
+                    <div class="date-time-pair"><label>Date<input id="requestedDate" type="date"></label><label>Time<input id="requestedTime" type="time"></label></div>
+                </fieldset>
+                <fieldset>
+                    <legend>Approved by</legend>
+                    <label>Printed name<input id="approvedBy" type="text"></label>
+                    <label>Designation<input id="approvedDesignation" type="text"></label>
+                    <div class="date-time-pair"><label>Date<input id="approvedDate" type="date"></label><label>Time<input id="approvedTime" type="time"></label></div>
+                </fieldset>
+                <fieldset>
+                    <legend>Issued by</legend>
+                    <label>Printed name<input id="issuedBy" type="text"></label>
+                    <label>Designation<input id="issuedDesignation" type="text"></label>
+                    <div class="date-time-pair"><label>Date<input id="issuedDate" type="date"></label><label>Time<input id="issuedTime" type="time"></label></div>
+                </fieldset>
+                <fieldset>
+                    <legend>Received by</legend>
+                    <label>Printed name<input id="receivedBy" type="text"></label>
+                    <label>Designation<input id="receivedDesignation" type="text"></label>
+                    <div class="date-time-pair"><label>Date<input id="receivedDate" type="date"></label><label>Time<input id="receivedTime" type="time"></label></div>
+                </fieldset>
+            </div>
+        </section>
+    </main>
+</div>
+
+<div id="printWorkspace" class="print-workspace" aria-hidden="true"></div>
+
+<datalist id="legacySupplyCatalog">
+    <option value="Syringe 1 mL"></option>
+    <option value="Syringe 3 mL"></option>
+    <option value="Syringe 5 mL"></option>
+    <option value="Syringe 10 mL"></option>
+    <option value="Hypodermic Needle"></option>
+    <option value="IV Cannula"></option>
+    <option value="IV Administration Set"></option>
+    <option value="Disposable Gloves"></option>
+    <option value="Gauze Pad"></option>
+    <option value="Cotton Ball"></option>
+    <option value="Micropore Tape"></option>
+    <option value="Surgical Mask"></option>
+    <option value="Suction Catheter"></option>
+    <option value="Urine Bag"></option>
+    <option value="Nasogastric Tube"></option>
+</datalist>
+
+<datalist id="supplyCatalog"></datalist>
+<div id="supplyManager" class="supply-manager" hidden role="dialog" aria-modal="true" aria-labelledby="supplyManagerTitle">
+ <div class="supply-manager-box">
+  <div class="manager-heading"><div><span class="section-kicker">Medical supplies</span><h2 id="supplyManagerTitle">Supply Manager</h2></div><button type="button" class="icon-btn" onclick="closeSupplyManager()" aria-label="Close">×</button></div>
+
+  <section class="manager-section">
+   <div class="manager-section-heading"><div><h3>Supply Catalog</h3><p>Add individual supplies available in every shift-entry row.</p></div></div>
+   <div class="manager-add-row"><label>Supply name<input id="newSupplyName" type="text" placeholder="e.g. Alcohol swab"></label><label>Default UOM<input id="newSupplyUom" type="text" placeholder="piece, box, roll"></label><button type="button" class="primary-btn" onclick="addCatalogSupply()">ADD SUPPLY</button></div>
+   <div class="manager-list-wrap"><table class="manager-table"><thead><tr><th>Supply</th><th>Default UOM</th><th>Action</th></tr></thead><tbody id="supplyManagerRows"></tbody></table></div>
+  </section>
+
+  <section class="manager-section package-manager-section">
+   <div class="manager-section-heading"><div><h3>Supply Packages</h3><p>Create a reusable package containing multiple supplies. Selecting the package during shift entry automatically adds all saved items.</p></div><button type="button" class="secondary-btn" onclick="startNewSupplyPackage()">+ NEW PACKAGE</button></div>
+   <div class="package-builder">
+    <label class="package-name-label">Package name<input id="packageNameInput" type="text" placeholder="e.g. IV Insertion Package"></label>
+    <div class="package-builder-toolbar"><strong>Package items</strong><button type="button" class="secondary-btn compact-btn" onclick="addPackageBuilderRow()">+ ADD ITEM</button></div>
+    <div class="manager-list-wrap"><table class="manager-table package-builder-table"><thead><tr><th>Supply</th><th>UOM</th><th>Quantity</th><th>Action</th></tr></thead><tbody id="packageBuilderRows"></tbody></table></div>
+    <div class="package-builder-actions"><span id="packageEditorStatus" class="save-status"></span><button type="button" class="primary-btn" onclick="saveSupplyPackage()">SAVE PACKAGE</button></div>
+   </div>
+   <div class="saved-packages-wrap">
+    <h4>Saved Packages</h4>
+    <div id="savedPackageCards" class="saved-package-cards"></div>
+   </div>
+  </section>
+
+  <div class="form-actions"><button type="button" class="secondary-btn" onclick="resetSupplyCatalog()">RESTORE DEFAULT SUPPLIES</button><button type="button" class="primary-btn" onclick="closeSupplyManager()">DONE</button></div>
+ </div>
+</div>
+
+<script src="RIS_2.0_MEDICAL_SUPPLIES.js"></script>
+</body>
+</html>
